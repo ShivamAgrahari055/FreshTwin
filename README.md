@@ -64,23 +64,76 @@ python -m pytest tests -q            # 17 tests: physics sanity, CRUD, simulatio
 
 ## Architecture
 
-```
-frontend/ (Next.js 15 App Router, React 19, TypeScript, Tailwind CSS v4, Recharts, Leaflet)
-  app/            9 pages: Overview, Batches, Twin, Predictions, Alerts, Energy, Dispatch, Copilot, Settings
-  components/     UI primitives, SimChart (Recharts), MapView (React Leaflet, client-only)
-  lib/api.ts      typed fetch client (NEXT_PUBLIC_API_URL; no secrets in browser)
+```mermaid
+flowchart TD
+    %% Users / external
+    User((Operator / User)):::user
 
-backend/ (FastAPI, SQLAlchemy 2, SQLite default, NumPy/SciPy/scikit-learn)
-  app/main.py             app factory, lifespan seeding, CORS, optional API-token guard
-  app/api/routes.py       REST endpoints
-  app/models/entities.py  SQLAlchemy models (batches, facilities, simulations, readings, predictions, alerts, optimizations, dispatch plans, commodity params)
-  app/schemas/requests.py strict Pydantic validation
-  app/simulation/         parameters.py (per-commodity illustrative params), physics.py (heat transfer + Arrhenius + energy)
-  app/services/           seed, anomalies, predictions, optimization, dispatch, copilot (grounded), serializers
-  tests/                  pytest suite (physics sanity + API integration)
-engineering/      equations & assumptions documentation
-docs/             architecture, API reference, demo script
+    %% Frontend
+    subgraph FE["Frontend — Next.js 15 App Router (port 3000)"]
+        direction TB
+        Nav["Navigation: Overview · Batches · Digital Twin · Predictions ·\nAnomaly Monitoring · Energy · Smart Dispatch · AI Copilot · Settings"]
+        Pages[Pages: Overview · Batches · Twin · Predictions · Alerts · Energy · Dispatch · Copilot · Settings]
+        UI["UI Components: SimChart (Recharts) · MapView (Leaflet) · Forms"]
+        UX["Tailwind CSS v4 · Lucide icons · Premium industrial theme"]
+        Nav --> Pages --> UI --> UX
+    end
+
+    %% API boundary
+    API[FastAPI — /api/* REST]:::backend
+
+    %% Backend services
+    subgraph BE["Backend — FastAPI (port 8000)"]
+        direction TB
+        Routes["API Routes\n- /api/batches · /api/simulation · /api/predictions\n- /api/alerts · /api/optimization · /api/dispatch\n- /api/copilot · /api/dashboard · /api/commodities\n- /api/admin/reset-demo"]
+        Auth["Auth guard (optional API_TOKEN)"]
+        CORS["CORS middleware"]
+        Services["Services\n- seed · anomalies · predictions\n- optimization · dispatch · copilot · serializers"]
+        Physics["Physics Engine\n- SciPy solve_ivp (lumped heat transfer)\n- Arrhenius quality kinetics\n- Energy model (COP=2.5)\n- scikit-learn Isolation Forest (outlier flag)"]
+        Models["SQLAlchemy Models\n- AgriculturalBatch · StorageFacility · CommodityParameter\n- SimulationRun · SimulatedSensorReading · PredictionResult\n- AnomalyAlert · OptimizationRun · DispatchPlan"]
+        Routes --> Auth --> CORS --> Services --> Physics --> Models
+    end
+
+    %% Database
+    subgraph DBLayer["Data Layer"]
+        direction TB
+        SQLite[(SQLite — default/demo)]:::db
+        PG[(PostgreSQL — migration path)]:::db
+    end
+
+    %% External (LLM optional)
+    LLM["Optional LLM provider\n(OpenAI-compatible via LLM_API_KEY;\nworks without a key — rule-based mode)"]:::external
+
+    %% Flows
+    User -->|Browser / UI| FE
+    FE -->|Fetch JSON| API
+    API -->|Routes| Routes
+    API -->|Services| Services
+    Services -->|Physics calcs| Physics
+    Services -->|Read/Write| Models
+    Models -->|Persist| SQLite
+    Services -.->|Optional: grounded answers| LLM
+
+    %% Styling
+    classDef user fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    classDef backend fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
+    classDef db fill:#fff3e0,stroke:#ef6c00,stroke-width:2px
+    classDef external fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
 ```
+
+**Architecture summary:**
+
+| Layer | Technology | Role |
+|---|---|---|
+| **Frontend** | Next.js 15, React 19, TypeScript, Tailwind CSS v4, Recharts, React Leaflet | 9-page industrial dashboard; all API calls via `NEXT_PUBLIC_API_URL`; no secrets in browser code |
+| **Backend** | FastAPI, Pydantic v2, SQLAlchemy 2 | REST API, validation, CORS, optional token auth, lifespan seeding |
+| **Physics engine** | SciPy `solve_ivp` (RK45), NumPy | Lumped-capacitance heat transfer + first-order Arrhenius quality degradation + energy model |
+| **ML (optional)** | scikit-learn Isolation Forest | Synthetic-data outlier flag only — labelled as demonstration-only, never accuracy-claimed |
+| **Data** | SQLite (demo) / PostgreSQL (production) | Every batch, simulation run, reading, alert, prediction, optimization, dispatch plan persisted |
+| **AI copilot** | Rule-based (default) / optional server-side LLM | Grounded Hindi/English assistant — answers only from retrieved backend data; `data_used` exposed |
+
+**Data flow:** User → Frontend UI → `fetch` JSON → FastAPI routes → services → physics engine → SQLAlchemy models → database. Predictions/optimization/dispatch results are written back to the DB so dashboards and the copilot always read real stored records.
+
 
 ## Scientific model (summary — details in `engineering/`)
 
