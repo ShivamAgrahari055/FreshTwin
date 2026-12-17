@@ -1,0 +1,1 @@
+"""Independent numerical models, without database or HTTP dependencies."""

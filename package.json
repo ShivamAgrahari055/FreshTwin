@@ -1,0 +1,19 @@
+{
+  "name": "freshtwin",
+  "version": "1.0.0",
+  "description": "> **SIMULATED DATA — NOT CONNECTED TO PHYSICAL SENSORS.** > FreshTwin AI is a software-only demonstration. All temperatures, quality estimates and > energy figures are simulated on **illustrative, unvalidated** engineering parameters. > Nothing here is experimentally validated, deployed in a real cold store, or food-safety advice.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "remotion": "^2.6.16"
+  }
+}
