@@ -26,8 +26,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="FreshTwin AI", version="1.0.0", lifespan=lifespan,
               description="Physics-informed digital twin for agricultural cold-chain intelligence. SIMULATED DATA — NOT CONNECTED TO PHYSICAL SENSORS.")
-app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=True,
-                   allow_methods=["*"], allow_headers=["*"], allow_private_network=True)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_private_network=True,
+)
 app.include_router(router)
 
 
