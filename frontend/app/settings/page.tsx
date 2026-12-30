@@ -148,7 +148,7 @@ export default function SettingsPage() {
           {resetMsg && <p className="mt-3 text-sm text-slate-600">{resetMsg}</p>}
           <div className="mt-5 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-200">
             <b>Run locally:</b> backend <span className="font-mono">uvicorn app.main:app --port 8000</span> · frontend <span className="font-mono">npm run dev</span> (see README).
-            Backend docs at <span className="font-mono">{API_URL}/docs</span>. Frontend talks to <span className="font-mono">NEXT_PUBLIC_API_URL</span> only — no secrets in browser code.
+            Backend docs at <span className="font-mono">{API_URL}/docs</span>. Frontend talks to <span className="font-mono">NEXT_CONFIG_API_URL</span> only — no secrets in browser code.
           </div>
         </Card>
       </div>

@@ -34,7 +34,7 @@ deterministic disturbance simulations). API docs: http://localhost:8000/docs
 
 ```powershell
 cd frontend
-copy .env.example .env.local         # NEXT_PUBLIC_API_URL=http://localhost:8000
+copy .env.example .env.local         # NEXT_CONFIG_API_URL=http://localhost:8000
 npm install
 npm run dev
 ```
@@ -125,7 +125,7 @@ flowchart TD
 
 | Layer | Technology | Role |
 |---|---|---|
-| **Frontend** | Next.js 15, React 19, TypeScript, Tailwind CSS v4, Recharts, React Leaflet | 9-page industrial dashboard; all API calls via `NEXT_PUBLIC_API_URL`; no secrets in browser code |
+| **Frontend** | Next.js 15, React 19, TypeScript, Tailwind CSS v4, Three.js, Recharts, React Leaflet | 10-page industrial dashboard + 3D twin; all API calls via `NEXT_CONFIG_API_URL`; no secrets in browser code |
 | **Backend** | FastAPI, Pydantic v2, SQLAlchemy 2 | REST API, validation, CORS, optional token auth, lifespan seeding |
 | **Physics engine** | SciPy `solve_ivp` (RK45), NumPy | Lumped-capacitance heat transfer + first-order Arrhenius quality degradation + energy model |
 | **ML (optional)** | scikit-learn Isolation Forest | Synthetic-data outlier flag only — labelled as demonstration-only, never accuracy-claimed |
@@ -161,11 +161,12 @@ FreshTwin AI is grounded in **Chemical Engineering transport phenomena and react
 
 **Limitations:** lumped temperature (no resolved pallet PDE), literature-anchored/illustrative kinetics (not project-conducted lab trials), first-order kinetics only, no moisture/mass-loss or microbial model, no real physical sensors, traffic, or GPS.
 
-## Deployment & Database
+## Deployment & Database (Live Architecture)
 
-- **Database (SQLite or PostgreSQL):** Defaults to SQLite (`sqlite:///./freshtwin.db`). For PostgreSQL, install `psycopg[binary]` (`requirements.txt`) and set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/freshtwin`.
-- **Backend (Render):** build from `backend/Dockerfile`; set `CORS_ORIGINS` to your frontend URL, `API_TOKEN`, `SEED_DEMO=true`, `ENABLE_DEMO_RESET=false`, and optionally `DATA_GOV_API_KEY`.
-- **Frontend (Vercel):** set root directory `frontend`, env `NEXT_PUBLIC_API_URL` = backend URL.
+FreshTwin AI is deployed with a decoupled cloud architecture:
+- **Database (PostgreSQL on Render / SQLite locally):** Defaults to SQLite (`sqlite:///./freshtwin.db`) locally. In production, PostgreSQL is connected via `DATABASE_URL=postgresql+psycopg://...` (`psycopg[binary]`).
+- **Backend (Render):** Deployed from `backend/Dockerfile` (`Root Directory: backend`) with `CORS_ORIGINS` set to the Vercel frontend URL, `SEED_DEMO=true`, `ENABLE_DEMO_RESET=false`, `DATABASE_URL` (Render PostgreSQL), and `DATA_GOV_API_KEY`.
+- **Frontend (Vercel):** Deployed from `frontend/` with `NEXT_CONFIG_API_URL` pointing to the Render backend URL (exposed safely to client components via `next.config.ts`).
 
 ## Configuration
 
