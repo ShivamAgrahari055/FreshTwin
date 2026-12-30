@@ -7,8 +7,13 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
-if DATABASE_URL.startswith("sqlite"):
+is_sqlite = DATABASE_URL.startswith("sqlite")
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False} if is_sqlite else {},
+    pool_pre_ping=not is_sqlite,
+)
+if is_sqlite:
     @event.listens_for(engine, "connect")
     def sqlite_config(connection, _):
         cursor = connection.cursor()

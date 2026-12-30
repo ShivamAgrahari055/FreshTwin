@@ -1,12 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, Legend } from "recharts";
 import { api } from "@/lib/api";
 import { Card, StatCard, ErrorState, Spinner, SeverityBadge } from "@/components/ui";
 
+const ColdStore3D = dynamic(() => import("@/components/ColdStore3D"), { ssr: false });
+
 interface Summary {
   total_batches: number; total_weight_kg: number; active_facilities: number; high_risk_batches: number;
+  total_unacknowledged_alerts?: number; total_market_value_inr?: number; total_value_at_risk_inr?: number;
   average_storage_temperature_c: number; average_remaining_shelf_life_hours: number; total_energy_kwh_latest_runs: number;
   by_commodity: Record<string, number>; by_status: Record<string, number>;
   quality_trend: { batch_id: string; points: { elapsed_hours: number; quality_index: number; product_temperature_c: number }[] }[];
@@ -33,10 +37,14 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#0f2440]">Cold-Chain Overview</h1>
-        <p className="text-sm text-slate-500">Malihabad mango supply chain demonstration · all values computed from stored batches &amp; simulation runs</p>
-      </div>
+      <ColdStore3D
+        avgTempC={data.average_storage_temperature_c}
+        totalBatches={data.total_batches}
+        totalWeightKg={data.total_weight_kg}
+        highRiskBatches={data.high_risk_batches}
+        valueAtRiskInr={data.total_value_at_risk_inr ?? 0}
+        marketValueInr={data.total_market_value_inr ?? 0}
+      />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Agricultural batches" value={data.total_batches} />
@@ -46,6 +54,8 @@ export default function OverviewPage() {
         <StatCard label="Avg. storage temp (latest runs)" value={`${data.average_storage_temperature_c.toFixed(1)} °C`} />
         <StatCard label="Avg. remaining shelf life" value={`${data.average_remaining_shelf_life_hours.toFixed(0)} h`} sub="to quality threshold 50" />
         <StatCard label="Energy (latest runs)" value={`${data.total_energy_kwh_latest_runs.toFixed(1)} kWh`} sub="illustrative energy model" />
+        <StatCard label="Open anomalies" value={data.total_unacknowledged_alerts ?? 0} tone={(data.total_unacknowledged_alerts ?? 0) > 0 ? "text-amber-600" : "text-emerald-600"} sub="unacknowledged alerts" />
+        <StatCard label="ODOP value at risk" value={`₹${(data.total_value_at_risk_inr ?? 0).toLocaleString()}`} sub={`of ₹${(data.total_market_value_inr ?? 0).toLocaleString()} stored (AGMARKNET)`} />
         <StatCard label="Commodities" value={Object.entries(data.by_commodity).filter(([, v]) => v > 0).length} sub={Object.entries(data.by_commodity).filter(([, v]) => v > 0).map(([k]) => k).join(", ")} />
       </div>
 
@@ -76,7 +86,7 @@ export default function OverviewPage() {
                 <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="batches" fill="#e90ce1" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="batches" fill="#0f766e" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

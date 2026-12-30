@@ -8,3 +8,6 @@ CORS_ORIGINS = [s.strip() for s in os.getenv("CORS_ORIGINS", "http://localhost:3
 API_TOKEN = os.getenv("API_TOKEN", "")
 SEED_DEMO = os.getenv("SEED_DEMO", "true").lower() == "true"
 ENABLE_DEMO_RESET = os.getenv("ENABLE_DEMO_RESET", "false").lower() == "true"
+DATA_GOV_API_KEY = os.getenv("DATA_GOV_API_KEY", "")
+GOV_WEATHER_ENABLED = os.getenv("GOV_WEATHER_ENABLED", "true").lower() == "true"
+GOV_CACHE_TTL_HOURS = float(os.getenv("GOV_CACHE_TTL_HOURS", "6"))

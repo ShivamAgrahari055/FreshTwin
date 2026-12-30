@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, Copy, MessageCircle } from "lucide-react";
 import { api, type Alert, type Batch } from "@/lib/api";
 import { Card, ErrorState, Spinner, EmptyState, SeverityBadge, inputCls, btnGhost } from "@/components/ui";
 
@@ -13,6 +13,40 @@ export default function AlertsPage() {
   const [severity, setSeverity] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [ackBusy, setAckBusy] = useState("");
+  const [copiedId, setCopiedId] = useState("");
+  const [copiedMsg, setCopiedMsg] = useState("");
+
+  const copyHindiAlert = async (a: Alert) => {
+    const sev = a.severity === "high" ? "उच्च चेतावनी" : "चेतावनी";
+    const msg = `${sev} (FreshTwin AI): बैच ${a.batch_id} में ${a.parameter.replaceAll("_", " ")} = ${a.observed_value.toFixed(1)} दर्ज हुआ (अपेक्षित: ${a.expected_range})। ${a.suggested_action}`;
+    let ok = false;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(msg);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = msg;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    setCopiedId(a.id);
+    setCopiedMsg(msg);
+    setTimeout(() => setCopiedId(""), 3500);
+  };
 
   const load = () => {
     setLoading(true); setError("");
@@ -68,15 +102,34 @@ export default function AlertsPage() {
                   <span className="font-semibold tabular-nums">{a.observed_value.toFixed(1)}</span>
                   <span className="text-xs text-slate-400">expected: {a.expected_range}</span>
                   <span className="text-xs text-slate-400">{new Date(a.timestamp).toLocaleString()}</span>
-                  {!a.acknowledged && (
-                    <button disabled={ackBusy === a.id} onClick={() => ack(a.id)} className={btnGhost + " ml-auto !py-1.5 text-xs"}>
-                      <Check className="h-3.5 w-3.5" />{ackBusy === a.id ? "…" : "Acknowledge"}
+                  <div className="ml-auto flex items-center gap-2">
+                    <button onClick={() => copyHindiAlert(a)} className={btnGhost + " !py-1.5 text-xs"} title="Copy Hindi WhatsApp/SMS alert">
+                      <Copy className="h-3.5 w-3.5" />{copiedId === a.id ? "Copied!" : "Hindi SMS"}
                     </button>
-                  )}
-                  {a.acknowledged && <span className="ml-auto text-[11px] font-semibold text-emerald-700">ACKNOWLEDGED</span>}
+                    {!a.acknowledged ? (
+                      <button disabled={ackBusy === a.id} onClick={() => ack(a.id)} className={btnGhost + " !py-1.5 text-xs"}>
+                        <Check className="h-3.5 w-3.5" />{ackBusy === a.id ? "…" : "Acknowledge"}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-emerald-700">ACKNOWLEDGED</span>
+                    )}
+                  </div>
                 </div>
                 <p className="mt-2 text-sm text-slate-600">{a.explanation}</p>
                 <p className="mt-1 text-xs text-emerald-800"><b>Suggested action:</b> {a.suggested_action}</p>
+                {copiedId === a.id && copiedMsg && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 ring-1 ring-emerald-200">
+                    <span><b>Copied Hindi Alert:</b> {copiedMsg}</span>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(copiedMsg)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" /> Open WhatsApp
+                    </a>
+                  </div>
+                )}
               </article>
             ))}
           </div>

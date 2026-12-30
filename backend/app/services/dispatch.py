@@ -68,6 +68,10 @@ def build_plan(db, batches, params_by_commodity):
             "remaining_shelf_life_hours": pred["remaining_shelf_life_hours"],
             "current_quality_index": pred["current_quality_index"],
             "risk_level": pred["risk_level"], "reasons": reasons,
+            "modal_price_inr_per_quintal": pred["gov_provenance"]["modal_price_inr_per_quintal"],
+            "batch_market_value_inr": pred["gov_provenance"]["batch_market_value_inr"],
+            "estimated_value_at_risk_inr": pred["gov_provenance"]["estimated_value_at_risk_inr"],
+            "price_source": pred["gov_provenance"]["price_source"],
         })
     items.sort(key=lambda x: (-x["priority_score"], x["batch_id"]))
     return {

@@ -97,15 +97,18 @@ def answer(db, message: str, language: str, batch_id, params):
     data = _gather(db, batch, p)
     pred, summ = data["prediction"], data["latest_simulation_summary"] or {}
 
-    if any(k in low for k in ("risk", "at risk", "जोखिम", "खतरा")):
+    prov = pred.get("gov_provenance") or {}
+    if any(k in low for k in ("risk", "at risk", "जोखिम", "खतरा", "price", "mandi", "भाव", "कीमत")):
+        val_txt_hi = f" बाज़ार मूल्य ~₹{prov.get('batch_market_value_inr', 0):,.0f} (जोखिम में ~₹{prov.get('estimated_value_at_risk_inr', 0):,.0f}, मंडी भाव ₹{prov.get('modal_price_inr_per_quintal', 0):,.0f}/क्विंटल)।" if prov else ""
+        val_txt_en = f" Market value ~₹{prov.get('batch_market_value_inr', 0):,.0f} (value at risk ~₹{prov.get('estimated_value_at_risk_inr', 0):,.0f} at ₹{prov.get('modal_price_inr_per_quintal', 0):,.0f}/quintal)." if prov else ""
         if lang == "hi":
             txt = (f"बैच {batch.id} का जोखिम स्तर {pred['risk_level'].upper()} है। अनुमानित गुणवत्ता {pred['current_quality_index']:.1f}/100, "
                    f"शेष शेल्फ़ लाइफ़ ~{pred['remaining_shelf_life_hours']:.0f} घंटे (रेंज {pred['remaining_shelf_life_range_hours'][0]:.0f}–{pred['remaining_shelf_life_range_hours'][1]:.0f} घंटे)। "
-                   f"मुख्य कारक: {pred['factors'][0]}")
+                   f"मुख्य कारक: {pred['factors'][0]}{val_txt_hi}")
         else:
             txt = (f"Batch {batch.id} risk level is {pred['risk_level'].upper()}. Estimated quality {pred['current_quality_index']:.1f}/100, "
                    f"remaining shelf life ~{pred['remaining_shelf_life_hours']:.0f} h (range {pred['remaining_shelf_life_range_hours'][0]:.0f}–{pred['remaining_shelf_life_range_hours'][1]:.0f} h). "
-                   f"Main factor: {pred['factors'][0]}")
+                   f"Main factor: {pred['factors'][0]}{val_txt_en}")
     elif any(k in low for k in ("why", "losing", "degrad", "quality", "गुणवत्ता", "क्यों", "graph", "temperature", "तापमान")):
         if lang == "hi":
             txt = (f"{batch.id} की गुणवत्ता इसलिए घट रही है: औसत उत्पाद तापमान {pred['mean_product_temperature_c']:.1f} °C, "

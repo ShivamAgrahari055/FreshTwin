@@ -54,7 +54,8 @@ def seed_all(db):
 
 def run_and_store(db, batch, p, scenario="normal", duration=48, seed=42, temperature_c=None,
                   humidity=None, initial_temperature_c=None, cooling_coefficient=12, mass_kg=None,
-                  severity=0.7, interval_minutes=30, purpose="operational", outside_temperature_c=32):
+                  severity=0.7, interval_minutes=30, purpose="operational", outside_temperature_c=32,
+                  outside_temperature_profile=None):
     out = simulate(p=p, mass_kg=mass_kg or batch.weight_kg,
                    initial_temperature_c=initial_temperature_c if initial_temperature_c is not None else batch.initial_temperature_c,
                    initial_quality=batch.initial_quality,
@@ -62,7 +63,8 @@ def run_and_store(db, batch, p, scenario="normal", duration=48, seed=42, tempera
                    humidity=humidity if humidity is not None else batch.relative_humidity,
                    duration_hours=duration, interval_minutes=interval_minutes,
                    scenario=scenario, seed=seed, cooling_coefficient=cooling_coefficient,
-                   outside_temperature_c=outside_temperature_c, severity=severity)
+                   outside_temperature_c=outside_temperature_c,
+                   outside_temperature_profile=outside_temperature_profile, severity=severity)
     config = {"scenario": scenario, "duration_hours": duration, "seed": seed, "purpose": purpose,
               "temperature_c": temperature_c, "humidity": humidity,
               "initial_temperature_c": initial_temperature_c, "cooling_coefficient": cooling_coefficient,
@@ -72,15 +74,25 @@ def run_and_store(db, batch, p, scenario="normal", duration=48, seed=42, tempera
     run = SimulationRun(batch_id=batch.id, config=config, summary=out["summary"])
     db.add(run)
     db.flush()
-    for r in out["readings"]:
-        db.add(SimulatedSensorReading(simulation_id=run.id, elapsed_hours=r["elapsed_hours"],
-                                      timestamp=start + timedelta(hours=r["elapsed_hours"]),
-                                      ambient_temperature_c=r["ambient_temperature_c"],
-                                      product_temperature_c=r["product_temperature_c"],
-                                      relative_humidity=r["relative_humidity"], quality_index=r["quality_index"],
-                                      degradation_rate_per_hour=r["degradation_rate_per_hour"],
-                                      cumulative_degradation=r["cumulative_degradation"],
-                                      cumulative_energy_kwh=r["cumulative_energy_kwh"], power_kw=r["power_kw"]))
+    db.bulk_insert_mappings(
+        SimulatedSensorReading,
+        [
+            {
+                "simulation_id": run.id,
+                "elapsed_hours": r["elapsed_hours"],
+                "timestamp": start + timedelta(hours=r["elapsed_hours"]),
+                "ambient_temperature_c": r["ambient_temperature_c"],
+                "product_temperature_c": r["product_temperature_c"],
+                "relative_humidity": r["relative_humidity"],
+                "quality_index": r["quality_index"],
+                "degradation_rate_per_hour": r["degradation_rate_per_hour"],
+                "cumulative_degradation": r["cumulative_degradation"],
+                "cumulative_energy_kwh": r["cumulative_energy_kwh"],
+                "power_kw": r["power_kw"],
+            }
+            for r in out["readings"]
+        ],
+    )
     db.flush()
     derived = detect(out["readings"], p, start)
     for a in derived:

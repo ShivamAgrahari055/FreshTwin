@@ -64,4 +64,9 @@ export interface Prediction {
   remaining_shelf_life_hours: number; remaining_shelf_life_range_hours: [number, number];
   risk_level: string; factors: string[]; ml_outlier_note: string; outlier_share: number | null;
   mean_product_temperature_c: number; parameter_status: string; disclaimer: string;
+  gov_provenance?: {
+    envelope_source?: string; agmarknet_market: string; modal_price_inr_per_quintal: number;
+    batch_market_value_inr: number; estimated_value_at_risk_inr: number;
+    price_source: string; is_fallback: boolean;
+  };
 }

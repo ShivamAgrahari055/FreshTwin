@@ -5,15 +5,19 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.entities import (AgriculturalBatch, StorageFacility, CommodityParameter, SimulationRun,
                                  PredictionResult, AnomalyAlert, OptimizationRun, DispatchPlan)
-from app.schemas.requests import BatchInput, SimulationInput, BatchReference, OptimizationInput, ChatInput, CalibrationInput
+from app.schemas.requests import BatchInput, SimulationInput, BatchReference, OptimizationInput, ChatInput, CalibrationInput, SituationInput, IoTTelemetryInput, VirtualTickInput
 from app.simulation.parameters import parameters, DISCLAIMER
 from app.simulation.physics import simulate, R
+from app.simulation.calibration import fit_arrhenius_to_literature
 from app.services.serializers import batch_to_dict, facility_to_dict, sim_to_dict, alert_to_dict
 from app.services.seed import run_and_store, reset_demo
 from app.services.predictions import predict_for_batch, latest_simulation
+from app.services.advisor import advise_situation
+from app.services import iot as iot_service
 from app.services.optimization import optimize_batch
 from app.services.dispatch import build_plan, DESTINATIONS
 from app.services import copilot
+from app.services.gov_data import get_gov_status, sync_gov_data, get_weather_profile, get_market_price
 from app.core.config import ENABLE_DEMO_RESET
 
 log = logging.getLogger("freshtwin")
@@ -43,6 +47,13 @@ def commodities():
     return [{"commodity": k, **v} for k, v in PARAMS.items()]
 
 
+@router.get("/commodities/{commodity}/literature-fit")
+def literature_fit(commodity: str):
+    if commodity not in PARAMS:
+        raise HTTPException(404, "Unknown commodity")
+    return fit_arrhenius_to_literature(commodity, PARAMS[commodity])
+
+
 @router.post("/commodities/{commodity}/calibrate")
 def calibrate(commodity: str, body: CalibrationInput):
     if commodity not in PARAMS:
@@ -56,6 +67,16 @@ def calibrate(commodity: str, body: CalibrationInput):
             "activation_energy_j_mol": p["activation_energy_j_mol"], "source": body.source,
             "note": "Estimate only — parameters are NOT overwritten. Promotion requires documented review.",
             "parameter_status": "illustrative_not_experimentally_validated"}
+
+
+@router.get("/gov-data/status")
+def gov_data_status(db: Session = Depends(get_db)):
+    return get_gov_status(db)
+
+
+@router.post("/gov-data/sync")
+def gov_data_sync(db: Session = Depends(get_db)):
+    return sync_gov_data(db, force=True)
 
 
 @router.get("/facilities")
@@ -77,6 +98,9 @@ def dashboard(db: Session = Depends(get_db)):
             energy += sim.summary.get("energy_kwh", 0)
         preds[b.id] = predict_for_batch(db, b, PARAMS[b.commodity])
     high_risk = sum(1 for p in preds.values() if p["risk_level"] == "high")
+    total_market_value = sum((p.get("gov_provenance") or {}).get("batch_market_value_inr", 0) for p in preds.values())
+    total_value_at_risk = sum((p.get("gov_provenance") or {}).get("estimated_value_at_risk_inr", 0) for p in preds.values())
+    unack_alerts = db.query(AnomalyAlert).filter_by(acknowledged=False).count()
     avg_temp = (sum(s.summary.get("mean_temperature_c", 0) for s in latest) / len(latest)) if latest else \
         (sum(b.storage_temperature_c for b in batches) / len(batches) if batches else 0)
     avg_rsl = (sum(p["remaining_shelf_life_hours"] for p in preds.values()) / len(preds)) if preds else 0
@@ -91,6 +115,9 @@ def dashboard(db: Session = Depends(get_db)):
     return {
         "total_batches": len(batches), "total_weight_kg": round(total_weight, 1),
         "active_facilities": facilities_used, "high_risk_batches": high_risk,
+        "total_unacknowledged_alerts": unack_alerts,
+        "total_market_value_inr": round(total_market_value, 2),
+        "total_value_at_risk_inr": round(total_value_at_risk, 2),
         "average_storage_temperature_c": round(avg_temp, 2),
         "average_remaining_shelf_life_hours": round(avg_rsl, 1),
         "total_energy_kwh_latest_runs": round(energy, 2),
@@ -166,13 +193,18 @@ def batch_sims(batch_id: str, db: Session = Depends(get_db)):
 def _run_body(db, body: SimulationInput, persist=True):
     batch = get_batch_or_404(db, body.batch_id)
     p = PARAMS[batch.commodity]
+    weather_prof = None
+    if body.use_gov_weather and batch.facility:
+        w = get_weather_profile(db, batch.facility.id, batch.facility.latitude, batch.facility.longitude)
+        weather_prof = w.get("temperature_2m") or None
     if persist:
         run = run_and_store(db, batch, p, scenario=body.scenario, duration=body.duration_hours, seed=body.seed,
                             temperature_c=body.temperature_c, humidity=body.humidity,
                             initial_temperature_c=body.initial_temperature_c,
                             cooling_coefficient=body.cooling_coefficient, mass_kg=body.mass_kg,
                             severity=body.severity, interval_minutes=body.interval_minutes,
-                            purpose=body.purpose, outside_temperature_c=body.outside_temperature_c)
+                            purpose=body.purpose, outside_temperature_c=body.outside_temperature_c,
+                            outside_temperature_profile=weather_prof)
         alerts = db.query(AnomalyAlert).filter_by(simulation_id=run.id).all()
         out = sim_to_dict(run, include_readings=True)
         out["alerts"] = [alert_to_dict(a) for a in alerts]
@@ -184,7 +216,8 @@ def _run_body(db, body: SimulationInput, persist=True):
                    humidity=body.humidity if body.humidity is not None else batch.relative_humidity,
                    duration_hours=body.duration_hours, interval_minutes=body.interval_minutes,
                    scenario=body.scenario, seed=body.seed, cooling_coefficient=body.cooling_coefficient,
-                   outside_temperature_c=body.outside_temperature_c, severity=body.severity)
+                   outside_temperature_c=body.outside_temperature_c,
+                   outside_temperature_profile=weather_prof, severity=body.severity)
     return {"batch_id": batch.id, "config": body.model_dump(), "summary": out["summary"], "readings": out["readings"]}
 
 
@@ -239,6 +272,11 @@ def get_sim(simulation_id: str, db: Session = Depends(get_db)):
 
 
 # ---- Predictions ----
+@router.post("/predictions/situation")
+def situation_advisor(body: SituationInput, db: Session = Depends(get_db)):
+    return advise_situation(db, body, PARAMS[body.commodity])
+
+
 @router.post("/predictions/run")
 def run_prediction(body: BatchReference, db: Session = Depends(get_db)):
     batch = get_batch_or_404(db, body.batch_id)
@@ -284,8 +322,10 @@ def ack_alert(alert_id: str, db: Session = Depends(get_db)):
 def run_opt(body: OptimizationInput, db: Session = Depends(get_db)):
     batch = get_batch_or_404(db, body.batch_id)
     p = PARAMS[batch.commodity]
+    mkt = get_market_price(db, batch.commodity, batch.destination)
     result = optimize_batch(batch, p, body.duration_hours, body.tariff_inr_per_kwh,
-                            body.quality_weight, body.minimum_quality)
+                            body.quality_weight, body.minimum_quality,
+                            modal_price_inr_per_quintal=mkt["modal_price_inr_per_quintal"])
     row = OptimizationRun(batch_id=batch.id, result=result)
     db.add(row); db.commit(); db.refresh(row)
     return {**result, "run_id": row.id}
@@ -326,6 +366,44 @@ def dispatch_latest(db: Session = Depends(get_db)):
 @router.post("/copilot/chat")
 def chat(body: ChatInput, db: Session = Depends(get_db)):
     return copilot.answer(db, body.message, body.language, body.batch_id, PARAMS)
+
+
+# ---- Virtual IoT & Soft-Sensor Telemetry ----
+@router.post("/iot/telemetry")
+def iot_ingest(body: IoTTelemetryInput, db: Session = Depends(get_db)):
+    batch = get_batch_or_404(db, body.batch_id)
+    return iot_service.ingest_telemetry(
+        db, batch, PARAMS[batch.commodity],
+        device_id=body.device_id,
+        ambient_temperature_c=body.ambient_temperature_c,
+        relative_humidity=body.relative_humidity,
+        power_kw=body.power_kw,
+        step_hours=body.step_hours,
+        is_virtual=body.is_virtual,
+    )
+
+
+@router.post("/iot/virtual-sensor/tick")
+def iot_virtual_tick(body: VirtualTickInput, db: Session = Depends(get_db)):
+    batch = get_batch_or_404(db, body.batch_id)
+    return iot_service.emit_virtual_tick(
+        db, batch, PARAMS[batch.commodity],
+        device_id=body.device_id,
+        fault_mode=body.fault_mode,
+        step_hours=body.step_hours,
+    )
+
+
+@router.get("/iot/stream/{batch_id}")
+def iot_stream(batch_id: str, limit: int = Query(60, le=300), db: Session = Depends(get_db)):
+    get_batch_or_404(db, batch_id)
+    return iot_service.get_stream(db, batch_id, limit=limit)
+
+
+@router.delete("/iot/stream/{batch_id}")
+def iot_clear(batch_id: str, db: Session = Depends(get_db)):
+    get_batch_or_404(db, batch_id)
+    return {"batch_id": batch_id, "deleted": iot_service.clear_stream(db, batch_id)}
 
 
 @router.post("/admin/reset-demo")

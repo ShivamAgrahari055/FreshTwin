@@ -112,3 +112,56 @@ def test_calibration(client):
         "final_quality": 90, "source": "Laboratory reference batch, 2026-01-01 (demo)"})
     assert r.status_code == 200, r.text
     assert r.json()["estimated_k_ref_per_hour"] > 0
+
+
+def test_gov_data_status_and_provenance(client, monkeypatch):
+    monkeypatch.setattr("app.services.gov_data.GOV_WEATHER_ENABLED", False)
+    s = client.get("/api/gov-data/status")
+    assert s.status_code == 200, s.text
+    j = s.json()
+    assert len(j["agmarknet_lucknow"]) >= 4
+    assert j["nhb_context"]["approx_units_statewide"] > 2000
+    sync = client.post("/api/gov-data/sync")
+    assert sync.status_code == 200
+    pred = client.post("/api/predictions/run", json={"batch_id": "MAL-002"}).json()
+    assert pred["gov_provenance"]["modal_price_inr_per_quintal"] > 0
+    assert pred["gov_provenance"]["batch_market_value_inr"] > 0
+    disp = client.post("/api/dispatch/optimize").json()
+    assert disp["items"][0]["batch_market_value_inr"] > 0
+
+    fit = client.get("/api/commodities/mango/literature-fit")
+    assert fit.status_code == 200 and fit.json()["mae_days"] < 5.0
+
+    sit = client.post("/api/predictions/situation", json={
+        "commodity": "mango", "weight_kg": 800, "initial_temperature_c": 30,
+        "storage_temperature_c": 12.5, "relative_humidity": 88, "destination": "Lucknow",
+        "use_gov_weather": True,
+    })
+    assert sit.status_code == 200, sit.text
+    sj = sit.json()
+    assert sj["safe_hold_hours"] > 0
+    assert sj["action"] in ("STORE_AND_MONITOR", "OPTIMIZE_SETPOINT", "CHECK_CHILLING", "DISPATCH_IMMEDIATELY")
+    assert sj["biot_check"]["biot_number"] > 0
+    assert sj["gov_market"]["batch_market_value_inr"] > 0
+
+
+def test_virtual_iot_and_soft_sensor(client):
+    r = client.post("/api/iot/telemetry", json={
+        "batch_id": "MAL-001", "device_id": "ESP32-TEST",
+        "ambient_temperature_c": 12.2, "relative_humidity": 89.0, "power_kw": 1.1, "is_virtual": True,
+    })
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["virtual_product_temperature_c"] > 0 and j["virtual_quality_index"] <= 100
+
+    spike = client.post("/api/iot/virtual-sensor/tick", json={
+        "batch_id": "MAL-001", "device_id": "VIRT-01", "fault_mode": "door_spike",
+    })
+    assert spike.status_code == 200, spike.text
+    assert spike.json()["alert_triggered"] is not None
+
+    stream = client.get("/api/iot/stream/MAL-001")
+    assert stream.status_code == 200 and stream.json()["count"] >= 2
+
+    cleared = client.delete("/api/iot/stream/MAL-001")
+    assert cleared.status_code == 200 and cleared.json()["deleted"] >= 2

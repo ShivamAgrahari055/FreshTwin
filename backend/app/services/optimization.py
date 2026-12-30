@@ -22,7 +22,8 @@ def _eval(batch, p, setpoint, duration, tariff):
             "final_temperature_c": round(s["final_temperature_c"], 2)}
 
 
-def optimize_batch(batch, p, duration_hours=48, tariff=8.0, quality_weight=0.7, minimum_quality=50.0):
+def optimize_batch(batch, p, duration_hours=48, tariff=8.0, quality_weight=0.7, minimum_quality=50.0,
+                   modal_price_inr_per_quintal=None):
     lo, hi = float(p["min_storage_c"]), float(p["max_storage_c"])
     current_sp = min(max(batch.storage_temperature_c, lo), hi)
     candidates = [_eval(batch, p, sp, duration_hours, tariff)
@@ -41,6 +42,7 @@ def optimize_batch(batch, p, duration_hours=48, tariff=8.0, quality_weight=0.7, 
     def score(c):
         return quality_weight * (100 - c["final_quality"]) / 100 + (1 - quality_weight) * c["energy_kwh"] / emax
     best = min(feasible, key=score) if feasible else max(pool, key=lambda c: c["final_quality"])
+    market_val = round((batch.weight_kg / 100.0) * modal_price_inr_per_quintal, 2) if modal_price_inr_per_quintal else None
     return {
         "batch_id": batch.id,
         "method": "scipy_minimize_scalar_bounded_over_commodity_envelope",
@@ -53,6 +55,7 @@ def optimize_batch(batch, p, duration_hours=48, tariff=8.0, quality_weight=0.7, 
         "quality_tradeoff": round(best["final_quality"] - current["final_quality"], 2),
         "energy_change_pct": round(100 * (best["energy_kwh"] - current["energy_kwh"]) / current["energy_kwh"], 1) if current["energy_kwh"] else 0,
         "cost_change_inr": round(best["cost_inr"] - current["cost_inr"], 2),
+        "market_value_inr": market_val,
         "candidates": candidates,
         "assumptions": "Energy from physics.py envelope+extraction/COP model with illustrative coefficients; tariff user-supplied. Setpoint never leaves the commodity envelope.",
         "synthetic": True,

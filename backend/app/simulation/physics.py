@@ -25,7 +25,8 @@ def degradation_rate(temperature_c, p, humidity=None):
 
 def simulate(*, p, mass_kg, initial_temperature_c, initial_quality, setpoint_c,
              humidity=90, duration_hours=48, interval_minutes=30, scenario="normal",
-             severity=0.7, seed=42, cooling_coefficient=12, outside_temperature_c=32):
+             severity=0.7, seed=42, cooling_coefficient=12, outside_temperature_c=32,
+             outside_temperature_profile=None):
     values = [mass_kg, initial_temperature_c, initial_quality, setpoint_c, humidity,
               duration_hours, interval_minutes, severity, cooling_coefficient, outside_temperature_c]
     if not all(np.isfinite(v) for v in values):
@@ -42,6 +43,14 @@ def simulate(*, p, mass_kg, initial_temperature_c, initial_quality, setpoint_c,
     if scenario not in {"normal", "spike", "failure", "humidity"}:
         raise ValueError("Unknown scenario")
     t = np.linspace(0, duration_hours, n)
+    if outside_temperature_profile and len(outside_temperature_profile) >= 2:
+        prof = np.asarray(outside_temperature_profile, dtype=float)
+        if np.any(~np.isfinite(prof)) or np.any(prof <= -273.15):
+            raise ValueError("Invalid temperature in outside_temperature_profile")
+        t_prof = np.linspace(0, min(duration_hours, float(len(prof) - 1)), len(prof))
+        t_out_arr = np.interp(t % max(t_prof[-1], 1.0), t_prof, prof)
+    else:
+        t_out_arr = np.full(n, float(outside_temperature_c))
     rng = np.random.default_rng(seed)
     air = setpoint_c + 0.3 * np.sin(t * np.pi / 3) + rng.normal(0, 0.12, n)
     rh = np.clip(humidity + rng.normal(0, 0.7, n), 0, 100)
@@ -49,7 +58,7 @@ def simulate(*, p, mass_kg, initial_temperature_c, initial_quality, setpoint_c,
     if scenario == "spike":
         air[disturbance] += 14 * severity
     elif scenario == "failure":
-        air[disturbance] += (outside_temperature_c - setpoint_c) * severity
+        air[disturbance] += (t_out_arr[disturbance] - setpoint_c) * severity
     elif scenario == "humidity":
         rh[disturbance] = np.clip(rh[disturbance] - 35 * severity, 0, 100)
     area = p["area_coefficient_m2_kg_two_thirds"] * mass_kg ** (2 / 3)
@@ -67,7 +76,7 @@ def simulate(*, p, mass_kg, initial_temperature_c, initial_quality, setpoint_c,
     dose = cumulative_trapezoid(rate, t, initial=0)
     quality = initial_quality * np.exp(-dose)
     # Allocate an illustrative facility envelope/base load to the batch by mass.
-    envelope_w = p["envelope_ua_w_k_per_kg"] * mass_kg * np.maximum(outside_temperature_c - air, 0)
+    envelope_w = p["envelope_ua_w_k_per_kg"] * mass_kg * np.maximum(t_out_arr - air, 0)
     extraction_w = np.maximum(cooling_coefficient * area * (product - air), 0)
     power = (envelope_w + extraction_w) / (1000 * p["cop"]) + p["base_power_w_per_kg"] * mass_kg / 1000
     if scenario == "failure":

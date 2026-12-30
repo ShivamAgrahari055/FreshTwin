@@ -36,6 +36,7 @@ export default function TwinPage() {
   const [mass, setMass] = useState<number | null>(null);
   const [severity, setSeverity] = useState(0.7);
   const [seed, setSeed] = useState(42);
+  const [useGovWeather, setUseGovWeather] = useState(true);
   const [result, setResult] = useState<Simulation | null>(null);
   const [compare, setCompare] = useState<CompareResp | null>(null);
   const [error, setError] = useState("");
@@ -55,7 +56,7 @@ export default function TwinPage() {
     batch_id: batchId, scenario, duration_hours: duration, interval_minutes: interval,
     temperature_c: setpoint, outside_temperature_c: outside, humidity,
     initial_temperature_c: initialTemp, cooling_coefficient: cooling, mass_kg: mass,
-    severity, seed, purpose: "what_if",
+    severity, seed, purpose: "what_if", use_gov_weather: useGovWeather,
   });
 
   const run = async () => {
@@ -109,6 +110,10 @@ export default function TwinPage() {
             <Slider label="Cooling coefficient h" tip="Effective convective coefficient (W/m²K) — higher = faster equilibration. Illustrative." value={cooling} onChange={setCooling} min={3} max={40} step={1} unit="" />
             <Slider label="Product mass override" tip="Total batch mass; surface area scales as m^(2/3)." value={mass ?? batch?.weight_kg ?? 500} onChange={setMass} min={50} max={3000} step={10} unit=" kg" />
             <Slider label="Disturbance severity" tip="0 = none, 1 = full disturbance in the middle 35–65% window." value={severity} onChange={setSeverity} min={0} max={1} step={0.1} unit="" />
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" checked={useGovWeather} onChange={(e) => setUseGovWeather(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+              Use facility diurnal weather profile (Open-Meteo / UP curve)
+            </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block"><span className={labelCls}>Sampling interval (min)</span>
                 <select className={inputCls} value={interval} onChange={(e) => setInterval(Number(e.target.value))}>

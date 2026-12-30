@@ -5,3 +5,17 @@
 }
 html { scroll-behavior: smooth; }
 .leaflet-container { font-family: inherit; }
+
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+main > * {
+  animation: fadeSlideIn 0.22s ease-out;
+}
+
+@media print {
+  aside, nav, button { display: none !important; }
+  body { background: #ffffff !important; }
+  main { max-width: 100% !important; padding: 0 !important; }
+}

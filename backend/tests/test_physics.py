@@ -59,3 +59,20 @@ def test_no_nan_readings(p):
     for r in out["readings"]:
         assert all(r[k] == r[k] for k in r)  # not NaN
         assert -273.15 < r["product_temperature_c"] < 100
+
+
+def test_outside_temperature_profile(p):
+    cool = run(p, outside_temperature_profile=[25.0] * 24)["summary"]["energy_kwh"]
+    hot = run(p, outside_temperature_profile=[44.0] * 24)["summary"]["energy_kwh"]
+    assert hot > cool
+
+
+def test_literature_fit_and_biot(p):
+    from app.simulation.calibration import fit_arrhenius_to_literature, biot_number_check
+    fit = fit_arrhenius_to_literature("mango", p)
+    assert fit["fitted_k_ref_per_hour"] > 0
+    assert fit["mae_days"] < 5.0
+    bi_low = biot_number_check(1.0)
+    assert bi_low["lumped_capacitance_strictly_valid"] is True
+    bi_high = biot_number_check(12.0)
+    assert bi_high["lumped_capacitance_strictly_valid"] is False

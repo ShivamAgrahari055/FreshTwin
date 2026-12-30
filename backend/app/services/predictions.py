@@ -86,6 +86,12 @@ def predict_for_batch(db, batch, p: dict) -> dict:
     else:
         risk = "low"
 
+    from app.services.gov_data import get_market_price
+    mkt = get_market_price(db, batch.commodity, batch.destination)
+    batch_value_inr = round((batch.weight_kg / 100.0) * mkt["modal_price_inr_per_quintal"], 2)
+    loss_frac = min(1.0, max(0.0, (batch.initial_quality - quality) / max(1.0, batch.initial_quality - threshold)))
+    value_at_risk_inr = round(batch_value_inr * loss_frac, 2)
+
     return {
         "batch_id": batch.id, "method": "physics_based_first_order_arrhenius_extrapolation",
         "method_class": "physics_based_estimate (with ±30% rate sensitivity; not a statistical confidence interval)",
@@ -101,6 +107,15 @@ def predict_for_batch(db, batch, p: dict) -> dict:
         "outlier_share": outlier_share,
         "mean_product_temperature_c": round(mean_t, 2),
         "parameter_status": p.get("parameter_status"),
+        "gov_provenance": {
+            "envelope_source": p.get("envelope_source"),
+            "agmarknet_market": mkt["market"],
+            "modal_price_inr_per_quintal": mkt["modal_price_inr_per_quintal"],
+            "batch_market_value_inr": batch_value_inr,
+            "estimated_value_at_risk_inr": value_at_risk_inr,
+            "price_source": mkt["source"],
+            "is_fallback": mkt["is_fallback"],
+        },
         "synthetic": True,
         "disclaimer": "SIMULATED DATA — NOT CONNECTED TO PHYSICAL SENSORS. Illustrative estimate only; parameters are unvalidated assumptions, not measured spoilage.",
     }

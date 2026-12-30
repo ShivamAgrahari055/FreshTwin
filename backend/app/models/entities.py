@@ -120,3 +120,29 @@ class DispatchPlan(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     result: Mapped[dict] = mapped_column(JSON)
+
+
+class GovDataSnapshot(Base):
+    __tablename__ = "gov_data_snapshots"
+    __table_args__ = (Index("ix_gov_source_key", "source", "key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    source: Mapped[str] = mapped_column(String(60), index=True)
+    key: Mapped[str] = mapped_column(String(80), index=True)
+    is_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
+class IoTTelemetry(Base):
+    __tablename__ = "iot_telemetry"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[str] = mapped_column(String(60), index=True)
+    is_virtual: Mapped[bool] = mapped_column(Boolean, default=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    ambient_temperature_c: Mapped[float] = mapped_column(Float)
+    relative_humidity: Mapped[float] = mapped_column(Float)
+    power_kw: Mapped[float] = mapped_column(Float)
+    virtual_product_temperature_c: Mapped[float] = mapped_column(Float)
+    virtual_quality_index: Mapped[float] = mapped_column(Float)
+    alert_triggered: Mapped[str | None] = mapped_column(String(80), nullable=True)

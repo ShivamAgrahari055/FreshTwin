@@ -55,7 +55,7 @@ python -m pytest tests -q            # 17 tests: physics sanity, CRUD, simulatio
 3. **Digital Twin** — pick a batch, drag sliders (setpoint, outside ambient, humidity, initial
    temperature, cooling coefficient, mass, severity, seed), run a simulation; then run the
    **3-scenario what-if comparison** (current / improved cooling at envelope minimum / failure).
-4. **Predictions** — remaining shelf life with ±30% rate-sensitivity range + named risk factors.
+4. **Predictions & Situation Advisor** — enter any custom storage situation (*commodity, weight, initial/storage temp, RH, destination mandi*) to get a **Safe Hold Window** & recommended removal timestamp, Biot-number validity check, ±30% rate-sensitivity range, and live/cached **₹ Value at Risk**.
 5. **Anomaly Monitoring** — alerts with observed vs expected ranges; acknowledge them.
 6. **Energy Optimization** — constrained SciPy optimum inside the commodity envelope only.
 7. **Smart Dispatch** — transparent priority order + illustrative UP map (no live traffic/GPS).
@@ -135,26 +135,36 @@ flowchart TD
 **Data flow:** User → Frontend UI → `fetch` JSON → FastAPI routes → services → physics engine → SQLAlchemy models → database. Predictions/optimization/dispatch results are written back to the DB so dashboards and the copilot always read real stored records.
 
 
-## Scientific model (summary — details in `engineering/`)
+## Scientific Principles & How It Works (details in `engineering/`)
 
-- **Heat transfer (lumped capacitance):** `m·Cp·dTp/dt = h·A·(Ta−Tp)`, A ∝ m^(2/3), integrated with SciPy `solve_ivp` (RK45). Ambient air = setpoint + small diurnal/noise term, with a disturbance window at 35–65% of the run for spike/failure/humidity scenarios. Reproducible via seed.
-- **Quality kinetics:** first-order Arrhenius `k(T) = k_ref·exp[Ea/R·(1/T_ref − 1/T)]`, T in Kelvin, T_ref = 12 °C; cumulative dose `D=∫k dt`; quality `Q=Q0·exp(−D)`. A separate chilling-injury term applies below each commodity's chilling threshold. Humidity outside the assumed band scales the rate by an explicit sensitivity factor.
-- **Energy (illustrative):** envelope load `UA·max(T_out−T_air,0)` + cooling extraction, divided by COP=2.5, plus base load; all coefficients are stated assumptions, not measurements.
-- **Prediction:** isothermal extrapolation at the latest rate to the quality threshold (50), reported as a ±30%-rate sensitivity range — explicitly *not* a confidence interval. Isolation Forest (when ≥20 readings) is only a synthetic-data outlier flag, labelled as demonstration-only.
-- **Optimization:** SciPy `minimize_scalar` (bounded) over the commodity envelope `[min,max] °C` with a final-quality floor; infeasible cases fall back to best-quality and are flagged.
-- **Dispatch:** transparent 40/30/20/10 weighted score (RSL urgency / quality risk / deadline urgency / weight), haversine distances to sample UP city coordinates at an assumed 38 km/h.
+FreshTwin AI is grounded in **Chemical Engineering transport phenomena and reaction kinetics**, coupled with **public Indian government & open meteorological data**:
 
-**Limitations:** lumped temperature (no pallet gradients), illustrative unvalidated Ea/k_ref/Cp per
-commodity, first-order kinetics only, no moisture/mass-loss or microbial model, no real sensors,
-traffic or GPS. Parameters must be calibrated against measured reference data (see Settings →
-calibration estimator) before any operational use.
+1. **Lumped-Capacitance Heat Transfer & Biot Number Check (`physics.py`, `calibration.py`):**
+   - Governing ODE: `m · Cp · dTp/dt = h · A · (Ta − Tp)` with `A ∝ m^(2/3)`, integrated with SciPy `solve_ivp` (RK45).
+   - Ambient air `Ta` = setpoint + diurnal/noise term + disturbance window (35–65% of run for `spike`, `failure`, `humidity`). Outside ambient `T_out(t)` can follow a live/cached **Open-Meteo** hourly UP weather curve.
+   - **Biot Number Check:** `Bi = h · Lc / k_thermal` (`Lc ≈ 0.04 m`, `k_thermal ≈ 0.55 W/m·K`) is evaluated automatically to report whether uniform internal fruit temperature holds (`Bi < 0.1`) or core-to-surface gradients exist.
+2. **First-Order Arrhenius Quality Kinetics & Literature Calibration:**
+   - Rate law: `k(T) = k_ref · exp[Ea/R · (1/T_ref − 1/T)]` (T in Kelvin, `T_ref = 12 °C`), integrated to cumulative dose `D = ∫ k dt` and quality `Q = Q0 · exp(−D)`.
+   - Chilling-injury penalty applies below `chilling_threshold_c`; humidity outside the commodity band scales rate linearly.
+   - **Literature Curve-Fitting (`scipy.optimize.least_squares`):** `(k_ref, Ea)` can be fitted against published **ICAR-CISH Lucknow / NHB / ICAR-CPRI** temperature-vs-shelf-life benchmarks (e.g., Dasheri mango: 14–21 days at 12–13 °C vs. 4–8 days ambient) with reported MAE/RMSE in days.
+3. **Refrigeration Energy Balance (Illustrative):**
+   - `P = [UA · max(T_out(t) − T_air, 0) + max(h · A · (T_p − T_air), 0)] / (1000 · COP) + base_load`, distinguishing thermal extraction from electrical kWh (`COP = 2.5`).
+4. **Predictions, Situation Advisor & Isolation Forest:**
+   - Isothermal extrapolation to quality threshold `50` (`RSL = ln(Q/50)/k_now`), reported with a ±30% rate-sensitivity range (explicitly *not* a confidence interval). `IsolationForest` (when ≥20 readings) is a demonstration-only synthetic outlier flag.
+5. **Constrained Optimization & Smart Dispatch:**
+   - SciPy `minimize_scalar` (bounded) optimizes setpoint inside the commodity envelope `[min, max] °C` with a quality floor.
+   - Dispatch uses a transparent 40/30/20/10 weighted score (RSL urgency / quality risk / deadline urgency / weight) + haversine distance at 38 km/h.
+6. **Public Government & Open Data Integration (`gov_data.py`):**
+   - **AGMARKNET (`data.gov.in` OGD API):** Fetches UP mandi prices (₹/quintal) to compute **Batch Market Value (₹)** and **Value at Risk (₹)**, with a documented UP reference fallback when `DATA_GOV_API_KEY` is unset.
+   - **ICAR-CISH / NHB / NCCD:** Storage envelopes and UP cold-storage capacity context (~2,450+ units, ~15.09M MT).
+   - **Open-Meteo:** Hourly ambient temperature & humidity for UP facility coordinates.
 
-## Deployment
+**Limitations:** lumped temperature (no resolved pallet PDE), literature-anchored/illustrative kinetics (not project-conducted lab trials), first-order kinetics only, no moisture/mass-loss or microbial model, no real physical sensors, traffic, or GPS.
 
-- **Backend (Render):** build from `backend/Dockerfile`; set `CORS_ORIGINS` to your frontend URL,
-  `API_TOKEN` (then frontend needs the same token server-side — see `.env.example`), `SEED_DEMO=true`,
-  `ENABLE_DEMO_RESET=false`. SQLite file lives on the ephemeral disk unless you attach a persistent
-  disk or set `DATABASE_URL` to PostgreSQL (SQLAlchemy models are portable; no SQLite-specific SQL).
+## Deployment & Database
+
+- **Database (SQLite or PostgreSQL):** Defaults to SQLite (`sqlite:///./freshtwin.db`). For PostgreSQL, install `psycopg[binary]` (`requirements.txt`) and set `DATABASE_URL=postgresql+psycopg://user:password@host:5432/freshtwin`.
+- **Backend (Render):** build from `backend/Dockerfile`; set `CORS_ORIGINS` to your frontend URL, `API_TOKEN`, `SEED_DEMO=true`, `ENABLE_DEMO_RESET=false`, and optionally `DATA_GOV_API_KEY`.
 - **Frontend (Vercel):** set root directory `frontend`, env `NEXT_PUBLIC_API_URL` = backend URL.
 
 ## Configuration

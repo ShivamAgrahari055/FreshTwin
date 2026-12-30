@@ -14,3 +14,7 @@ coverage/
 test-results/
 playwright-report/
 video
+.kilo/
+tsconfig.tsbuildinfo
+docs/FreshTwin_AI_Pitch_Deck.html
+docs/FreshTwin_AI_Pitch_Deck.pdf

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 export function Card({ title, children, right }: { title?: string; children: ReactNode; right?: ReactNode }) {
   return (
-    <section className="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 p-5">
+    <section className="rounded-2xl bg-white/95 backdrop-blur-sm shadow-sm transition-shadow hover:shadow-md ring-1 ring-slate-200/80 p-5">
       {(title || right) && (
         <div className="mb-4 flex items-center justify-between gap-3">
           {title && <h2 className="text-sm font-semibold tracking-wide text-[#0f2440]">{title}</h2>}
@@ -18,7 +18,8 @@ export function Card({ title, children, right }: { title?: string; children: Rea
 
 export function StatCard({ label, value, sub, tone = "text-[#0f2440]" }: { label: string; value: ReactNode; sub?: string; tone?: string }) {
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70">
+    <div className="group relative overflow-hidden rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/80 transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0f2440] via-teal-600 to-emerald-500 opacity-80 transition-opacity group-hover:opacity-100" />
       <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">{label}</p>
       <p className={`mt-2 text-2xl font-bold tabular-nums ${tone}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-slate-500">{sub}</p>}
@@ -60,5 +61,5 @@ export function Spinner({ label = "Loading…" }: { label?: string }) {
 
 export const inputCls = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20";
 export const labelCls = "mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500";
-export const btnPrimary = "inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50";
-export const btnGhost = "inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-50";
+export const btnPrimary = "inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50";
+export const btnGhost = "inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-300 transition hover:bg-slate-50 disabled:opacity-50";

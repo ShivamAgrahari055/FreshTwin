@@ -2,6 +2,8 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import type { Reading } from "@/lib/api";
 
+const tipStyle = { borderRadius: "12px", border: "1px solid #e2e8f0", boxShadow: "0 4px 12px rgba(15,36,64,0.08)", fontSize: "12px" };
+
 export default function SimChart({ readings, mode = "temp" }: { readings: Reading[]; mode?: "temp" | "quality" | "energy" }) {
   const data = readings.map((r) => ({
     h: Number(r.elapsed_hours.toFixed(1)),
@@ -19,8 +21,8 @@ export default function SimChart({ readings, mode = "temp" }: { readings: Readin
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
             <XAxis dataKey="h" tick={{ fontSize: 11 }} label={{ value: "Elapsed hours (simulated)", position: "insideBottom", offset: -2, fontSize: 11 }} />
             <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} label={{ value: "Quality index", angle: -90, position: "insideLeft", fontSize: 11 }} />
-            <Tooltip />
-            <Line type="monotone" dataKey="Quality" stroke="#059669" strokeWidth={2} dot={false} />
+            <Tooltip contentStyle={tipStyle} />
+            <Line type="monotone" dataKey="Quality" stroke="#059669" strokeWidth={2.5} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -34,8 +36,8 @@ export default function SimChart({ readings, mode = "temp" }: { readings: Readin
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
             <XAxis dataKey="h" tick={{ fontSize: 11 }} label={{ value: "Elapsed hours (simulated)", position: "insideBottom", offset: -2, fontSize: 11 }} />
             <YAxis tick={{ fontSize: 11 }} label={{ value: "Cumulative kWh", angle: -90, position: "insideLeft", fontSize: 11 }} />
-            <Tooltip />
-            <Line type="monotone" dataKey="Energy" stroke="#d97706" strokeWidth={2} dot={false} />
+            <Tooltip contentStyle={tipStyle} />
+            <Line type="monotone" dataKey="Energy" stroke="#d97706" strokeWidth={2.5} dot={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -48,10 +50,10 @@ export default function SimChart({ readings, mode = "temp" }: { readings: Readin
           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
           <XAxis dataKey="h" tick={{ fontSize: 11 }} label={{ value: "Elapsed hours (simulated)", position: "insideBottom", offset: -2, fontSize: 11 }} />
           <YAxis tick={{ fontSize: 11 }} label={{ value: "°C", angle: -90, position: "insideLeft", fontSize: 11 }} />
-          <Tooltip />
+          <Tooltip contentStyle={tipStyle} />
           <Legend />
-          <Line type="monotone" dataKey="Ambient" stroke="#2563eb" strokeWidth={2} dot={false} />
-          <Line type="monotone" dataKey="Product" stroke="#dc2626" strokeWidth={2} dot={false} />
+          <Line type="monotone" dataKey="Ambient" stroke="#2563eb" strokeWidth={2.5} dot={false} />
+          <Line type="monotone" dataKey="Product" stroke="#dc2626" strokeWidth={2.5} dot={false} />
         </LineChart>
       </ResponsiveContainer>
     </div>

@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Send, Bot, User } from "lucide-react";
+import { Send, Bot, User, Mic, MicOff } from "lucide-react";
 import { api, type Batch } from "@/lib/api";
-import { Card, ErrorState, inputCls, labelCls, btnPrimary } from "@/components/ui";
+import { Card, ErrorState, inputCls, labelCls, btnPrimary, btnGhost } from "@/components/ui";
 
 interface Msg { role: "user" | "assistant"; text: string; meta?: string; dataUsed?: unknown }
 
@@ -24,7 +24,28 @@ export default function CopilotPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  const toggleVoice = () => {
+    const w = window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown };
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      setError("Voice input requires Chrome or Edge (Web Speech API).");
+      return;
+    }
+    const rec = new SR() as { lang: string; interimResults: boolean; onresult: (e: { results: { [k: number]: { [k: number]: { transcript: string } } } }) => void; onerror: () => void; onend: () => void; start: () => void };
+    rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    rec.interimResults = false;
+    setListening(true);
+    rec.onresult = (e) => {
+      const txt = e.results?.[0]?.[0]?.transcript || "";
+      if (txt) setInput((prev) => (prev ? `${prev} ${txt}` : txt));
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    rec.start();
+  };
 
   useEffect(() => { api.get<Batch[]>("/api/batches").then(setBatches).catch(() => undefined); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
@@ -98,8 +119,12 @@ export default function CopilotPage() {
         </div>
 
         <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(input); }}>
-          <input className={inputCls} placeholder='Ask: "Is MAL-002 at risk?" / "MAL-001 की गुणवत्ता क्यों घट रही है?"'
+          <input className={inputCls} placeholder='Ask or speak: "Is MAL-002 at risk?" / "MAL-001 की गुणवत्ता क्यों घट रही है?"'
             value={input} onChange={(e) => setInput(e.target.value)} disabled={busy} />
+          <button type="button" onClick={toggleVoice} disabled={busy || listening} title="Speak in Hindi or English" className={btnGhost}>
+            {listening ? <MicOff className="h-4 w-4 text-red-600" /> : <Mic className="h-4 w-4" />}
+            <span className="hidden sm:inline">{listening ? "Listening…" : "Voice"}</span>
+          </button>
           <button type="submit" className={btnPrimary} disabled={busy || !input.trim()}><Send className="h-4 w-4" /> Send</button>
         </form>
         <p className="mt-3 text-[11px] leading-relaxed text-slate-400">The copilot never invents sensor readings or parameters. If a batch is not found it asks for a valid batch ID. SIMULATED DATA — NOT CONNECTED TO PHYSICAL SENSORS.</p>
